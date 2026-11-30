@@ -1,0 +1,392 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Campus Bites - Student Portal</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://www.gstatic.com/firebasejs/11.0.1/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/11.0.1/firebase-database-compat.js"></script>
+</head>
+<body class="bg-slate-100 min-h-screen text-slate-800 pb-16 font-sans">
+
+  <!-- Header -->
+  <header class="bg-red-700 text-white p-4 shadow-md sticky top-0 z-30">
+    <div class="max-w-4xl mx-auto flex justify-between items-center">
+      <div>
+        <h1 class="text-xl font-black tracking-tight">CAMPUS BITES</h1>
+        <p class="text-xs text-red-100">Student Pre-Ordering Portal</p>
+      </div>
+      <span class="bg-red-800 text-red-100 text-xs px-3 py-1 rounded-full font-semibold border border-red-600">Student App</span>
+    </div>
+  </header>
+
+  <main class="max-w-4xl mx-auto p-4 space-y-6">
+
+    <!-- Counter / Stall Selector -->
+    <section>
+      <h2 class="text-xs font-bold uppercase tracking-wider text-slate-500 mb-2">Select Canteen Stall</h2>
+      <div class="flex gap-3 overflow-x-auto pb-1" id="stallTabs"></div>
+    </section>
+
+    <!-- Menu & Cart Layout -->
+    <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+      
+      <!-- Food Menu -->
+      <section class="md:col-span-2 space-y-3">
+        <div class="flex justify-between items-center">
+          <h2 class="text-lg font-bold" id="currentStallTitle">Menu</h2>
+          <span class="text-xs text-slate-500 font-mono" id="stallUpiBadge"></span>
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3" id="menuContainer"></div>
+      </section>
+
+      <!-- Cart & Checkout -->
+      <section class="bg-white p-5 rounded-2xl shadow-sm border border-slate-200 h-fit space-y-4">
+        <h2 class="text-base font-bold flex justify-between items-center border-b pb-2">
+          <span>Your Tray</span>
+          <span class="text-xs bg-slate-100 px-2 py-0.5 rounded text-slate-600" id="cartCount">0 items</span>
+        </h2>
+
+        <div id="cartItems" class="space-y-2 text-sm max-h-48 overflow-y-auto">
+          <p class="text-xs text-slate-400 text-center py-4">Tray is empty. Add food from the menu.</p>
+        </div>
+
+        <div class="border-t pt-3 flex justify-between font-bold text-base">
+          <span>Total Payable:</span>
+          <span id="cartTotal" class="text-red-700 font-black">₹0</span>
+        </div>
+
+        <!-- Student Details Form -->
+        <form id="orderForm" onsubmit="initiatePayment(event)" class="space-y-3 pt-2">
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">Full Name</label>
+            <input type="text" id="studentName" required placeholder="e.g. Rahul Sharma"
+              class="w-full px-3 py-2 text-sm rounded-lg border border-slate-300 focus:outline-none focus:ring-2 focus:ring-red-500">
+          </div>
+
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">
+              College ID / USN
+              <span class="text-[10px] text-red-600 font-normal">(Freshers add -T)</span>
+            </label>
+            <input type="text" id="studentId" required placeholder="e.g. 1MS26AI088-T or 1MS23CS045"
+              class="w-full px-3 py-2 text-sm rounded-lg border border-slate-300 focus:outline-none focus:ring-2 focus:ring-red-500 uppercase">
+            <p class="text-[11px] text-slate-400 mt-1">Freshers: <strong>1MS26AI088-T</strong> | Seniors: <strong>1MS23CS045</strong></p>
+          </div>
+
+          <button type="submit" id="payButton" disabled
+            class="w-full py-2.5 bg-red-700 hover:bg-red-800 disabled:bg-slate-300 text-white rounded-xl font-bold text-sm transition shadow-sm">
+            Proceed to Pay Stall
+          </button>
+        </form>
+      </section>
+    </div>
+  </main>
+
+  <!-- Simulated UPI Modal -->
+  <div id="paymentModal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm hidden flex items-center justify-center p-4 z-50">
+    <div class="bg-white rounded-3xl p-6 max-w-sm w-full text-center space-y-4 shadow-2xl border">
+      <h3 class="font-bold text-base text-slate-800">Scan & Pay to Stall Vendor</h3>
+      <p class="text-xs text-slate-500" id="payVendorName">Campus Bites</p>
+      
+      <div class="bg-slate-50 p-4 rounded-2xl border border-dashed border-slate-300 flex flex-col items-center justify-center space-y-2">
+        <div class="w-36 h-36 bg-slate-200 border-2 border-slate-400 rounded-xl flex items-center justify-center font-mono text-xs text-slate-600 font-bold p-2 text-center">
+          [ UPI QR CODE ]
+        </div>
+        <span class="text-xs font-mono font-bold text-indigo-700" id="payVpaText">upi@id</span>
+      </div>
+
+      <div class="text-xl font-black text-slate-800" id="payAmountText">₹0</div>
+
+      <button onclick="confirmOrderPayment()" class="w-full py-3 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl font-bold text-sm transition">
+        Simulate Successful Payment
+      </button>
+      <button onclick="closePayModal()" class="w-full py-1 text-slate-400 hover:text-slate-600 text-xs">Cancel</button>
+    </div>
+  </div>
+
+  <!-- Digital Token Pass Modal -->
+  <div id="tokenModal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm hidden flex items-center justify-center p-4 z-50">
+    <div class="bg-white rounded-3xl p-6 max-w-sm w-full shadow-2xl text-center space-y-4 border-2 border-red-100">
+      
+      <div class="inline-flex items-center gap-1.5 px-3 py-1 bg-emerald-100 text-emerald-800 rounded-full text-xs font-semibold">
+        <span class="w-2 h-2 rounded-full bg-emerald-500 animate-ping"></span>
+        Sent to Kitchen Counter
+      </div>
+
+      <div class="bg-slate-50 p-4 rounded-2xl border border-dashed border-slate-300">
+        <span class="text-xs uppercase tracking-widest text-slate-400 font-bold" id="passStallName">Stall</span>
+        <div class="text-5xl font-black text-red-700 my-1" id="passToken">#00</div>
+        <p class="text-xs text-slate-500">Show this token at counter pickup</p>
+      </div>
+
+      <div class="text-left text-xs bg-slate-50 p-3 rounded-xl space-y-2 border border-slate-200">
+        <div class="flex justify-between items-center">
+          <span class="text-slate-500">Student:</span>
+          <span class="font-bold text-slate-800" id="passStudentName">-</span>
+        </div>
+        <div class="flex justify-between items-center">
+          <span class="text-slate-500">ID / USN:</span>
+          <div id="passStudentId" class="text-right"></div>
+        </div>
+        <div class="flex justify-between items-center">
+          <span class="text-slate-500">Kitchen Status:</span>
+          <span id="passStatusBadge" class="font-semibold text-amber-600 bg-amber-50 px-2 py-0.5 rounded border border-amber-200">PREPARING</span>
+        </div>
+        <div class="flex justify-between border-t pt-1.5 text-[11px]">
+          <span class="text-slate-400">Live Timestamp:</span>
+          <span class="font-mono text-slate-600 font-semibold" id="passLiveClock">00:00:00</span>
+        </div>
+      </div>
+
+      <button onclick="closeTokenModal()" class="w-full py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-bold transition">
+        Order Again
+      </button>
+    </div>
+  </div>
+
+  <script>
+    const STALLS = [
+      {
+        id: 'stall_south',
+        name: 'South & Meals Counter',
+        upi: 'campusbites.south@okhdfcbank',
+        menu: [
+          { id: 's1', name: 'Idli', price: 35 },
+          { id: 's2', name: 'Vada', price: 30 },
+          { id: 's3', name: 'Tomato Rice Bath / Khichdi', price: 50 },
+          { id: 's4', name: 'Dosa', price: 60 },
+          { id: 's5', name: 'Poori', price: 60 },
+          { id: 's6', name: 'Parotha', price: 55 },
+          { id: 's7', name: 'Upma', price: 25 },
+          { id: 's8', name: 'Kesari Bath', price: 25 },
+          { id: 's9', name: 'Meals', price: 60 },
+          { id: 's10', name: 'Rice Rasam', price: 50 },
+          { id: 's11', name: 'Rice Sambar', price: 50 },
+          { id: 's12', name: 'Curd Rice', price: 45 },
+          { id: 's13', name: 'Coffee / Tea / Badam Milk', price: 15 }
+        ]
+      },
+      {
+        id: 'stall_snacks',
+        name: 'Snacks & Fast Food Counter',
+        upi: 'campusbites.snacks@icici',
+        menu: [
+          { id: 'c1', name: 'Club Sandwich', price: 40 },
+          { id: 'c2', name: 'Paneer Kulcha', price: 50 },
+          { id: 'c3', name: 'Pizza', price: 30 },
+          { id: 'c4', name: 'Corn Cheese Sandwich', price: 50 },
+          { id: 'c5', name: 'Bombay Grill Sandwich', price: 40 },
+          { id: 'c6', name: 'Peri Peri Paneer Wrap', price: 50 },
+          { id: 'c7', name: 'Tandoori Paneer Wrap', price: 50 },
+          { id: 'c8', name: 'Boya Roll', price: 50 },
+          { id: 'c9', name: 'Italian Sub', price: 50 },
+          { id: 'c10', name: 'Samosa', price: 20 },
+          { id: 'c11', name: 'Paneer Tikka Sandwich', price: 50 },
+          { id: 'c12', name: 'Burger', price: 50 },
+          { id: 'c13', name: 'Vada Pav', price: 25 },
+          { id: 'c14', name: 'Jamke', price: 20 }
+        ]
+      }
+    ];
+
+    let activeStallId = STALLS[0].id;
+    let cart = [];
+    let pendingOrder = null;
+
+    function initStalls() {
+      document.getElementById('stallTabs').innerHTML = STALLS.map(stall => `
+        <button onclick="switchStall('${stall.id}')" class="px-4 py-2 rounded-xl text-xs font-bold whitespace-nowrap transition border ${
+          stall.id === activeStallId ? 'bg-red-700 text-white border-red-700 shadow-sm' : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
+        }">${stall.name}</button>
+      `).join('');
+      renderMenu();
+    }
+
+    function renderMenu() {
+      const stall = STALLS.find(s => s.id === activeStallId);
+      document.getElementById('currentStallTitle').innerText = stall.name;
+      document.getElementById('stallUpiBadge').innerText = `Direct UPI: ${stall.upi}`;
+      document.getElementById('menuContainer').innerHTML = stall.menu.map(item => `
+        <div class="bg-white p-3.5 rounded-xl border border-slate-200 flex justify-between items-center shadow-xs">
+          <div>
+            <div class="font-bold text-sm text-slate-800">${item.name}</div>
+            <div class="text-xs font-semibold text-slate-500">₹${item.price}</div>
+          </div>
+          <button onclick="addToCart('${item.id}', '${item.name}', ${item.price})" class="px-3 py-1.5 bg-red-50 hover:bg-red-100 text-red-700 text-xs font-bold rounded-lg border border-red-200 transition">+ Add</button>
+        </div>
+      `).join('');
+    }
+
+    initStalls();
+
+    let db = null;
+    try {
+      firebase.initializeApp({
+        databaseURL: "https://campus-bites-4cdc1-default-rtdb.firebaseio.com"
+      });
+      db = firebase.database();
+    } catch (err) {
+      console.error("Firebase init failed:", err);
+    }
+
+    function switchStall(id) {
+      if (cart.length > 0 && activeStallId !== id) {
+        if (!confirm("Switching counter will reset your current tray. Continue?")) return;
+        cart = [];
+        renderCart();
+      }
+      activeStallId = id;
+      initStalls();
+    }
+
+    function addToCart(id, name, price) {
+      const existing = cart.find(i => i.id === id);
+      if (existing) existing.qty += 1;
+      else cart.push({ id, name, price, qty: 1 });
+      renderCart();
+    }
+
+    function removeFromCart(index) {
+      if (cart[index].qty > 1) cart[index].qty -= 1;
+      else cart.splice(index, 1);
+      renderCart();
+    }
+
+    function renderCart() {
+      const container = document.getElementById('cartItems');
+      const totalEl = document.getElementById('cartTotal');
+      const countEl = document.getElementById('cartCount');
+      const btn = document.getElementById('payButton');
+
+      if (cart.length === 0) {
+        container.innerHTML = '<p class="text-xs text-slate-400 text-center py-4">Tray is empty.</p>';
+        totalEl.innerText = '₹0';
+        countEl.innerText = '0 items';
+        btn.disabled = true;
+        return;
+      }
+
+      let total = 0, count = 0;
+      container.innerHTML = cart.map((item, index) => {
+        total += item.price * item.qty;
+        count += item.qty;
+        return `
+          <div class="flex justify-between items-center py-1">
+            <span class="text-xs text-slate-700 font-medium">${item.name} × ${item.qty}</span>
+            <div class="flex items-center gap-2">
+              <span class="text-xs font-bold">₹${item.price * item.qty}</span>
+              <button onclick="removeFromCart(${index})" class="text-red-400 hover:text-red-600 text-xs font-bold">×</button>
+            </div>
+          </div>`;
+      }).join('');
+
+      totalEl.innerText = `₹${total}`;
+      countEl.innerText = `${count} items`;
+      btn.disabled = false;
+    }
+
+    function initiatePayment(e) {
+      e.preventDefault();
+      const name = document.getElementById('studentName').value.trim();
+      const trimmed = document.getElementById('studentId').value.trim().toUpperCase();
+      const pattern = /^[1-4][A-Z]{2}\d{2}[A-Z]{2,3}\d{3}(-T|\/T)?$/;
+
+      if (!pattern.test(trimmed)) {
+        alert("Please enter a valid format:\n• Freshers: 1MS26AI088-T\n• Seniors: 1MS23CS045");
+        return;
+      }
+
+      const stall = STALLS.find(s => s.id === activeStallId);
+      const totalAmount = cart.reduce((sum, item) => sum + (item.price * item.qty), 0);
+
+      pendingOrder = {
+        name,
+        studentId: trimmed,
+        isTemp: trimmed.endsWith("-T") || trimmed.endsWith("/T"),
+        stall,
+        items: [...cart],
+        total: totalAmount
+      };
+
+      document.getElementById('payVendorName').innerText = `Payment for: ${stall.name}`;
+      document.getElementById('payVpaText').innerText = stall.upi;
+      document.getElementById('payAmountText').innerText = `₹${totalAmount}`;
+      document.getElementById('paymentModal').classList.remove('hidden');
+    }
+
+    function confirmOrderPayment() {
+      if (!db) {
+        alert("Database not connected. Check your internet connection and reload.");
+        return;
+      }
+
+      document.getElementById('paymentModal').classList.add('hidden');
+      const newOrderRef = db.ref('orders').push();
+      const tokenNum = `#${newOrderRef.key.slice(-3).toUpperCase()}`;
+
+      const orderRecord = {
+        id: newOrderRef.key,
+        token: tokenNum,
+        stallId: pendingOrder.stall.id,
+        stallName: pendingOrder.stall.name,
+        studentName: pendingOrder.name,
+        studentId: pendingOrder.studentId,
+        isTemp: pendingOrder.isTemp,
+        items: pendingOrder.items,
+        total: pendingOrder.total,
+        status: 'PREPARING',
+        time: new Date().toLocaleTimeString()
+      };
+
+      newOrderRef.set(orderRecord);
+
+      document.getElementById('passToken').innerText = orderRecord.token;
+      document.getElementById('passStallName').innerText = orderRecord.stallName;
+      document.getElementById('passStudentName').innerText = orderRecord.studentName;
+
+      const badgeText = orderRecord.isTemp ? 'Fresher (Temp)' : 'Senior (USN)';
+      const badgeStyle = orderRecord.isTemp ? 'bg-amber-100 text-amber-800 border-amber-200' : 'bg-blue-100 text-blue-800 border-blue-200';
+      document.getElementById('passStudentId').innerHTML = `
+        <span class="font-mono font-bold text-slate-800">${orderRecord.studentId}</span>
+        <span class="inline-block ml-1 text-[10px] px-1.5 py-0.2 rounded font-semibold border ${badgeStyle}">${badgeText}</span>
+      `;
+
+      db.ref(`orders/${newOrderRef.key}/status`).on('value', (snapshot) => {
+        const status = snapshot.val();
+        const badge = document.getElementById('passStatusBadge');
+        if (status === 'READY') {
+          badge.innerText = 'READY FOR PICKUP';
+          badge.className = 'font-semibold text-emerald-700 bg-emerald-100 px-2 py-0.5 rounded border border-emerald-300 animate-pulse';
+        } else if (status === 'COLLECTED') {
+          badge.innerText = 'COLLECTED / CLOSED';
+          badge.className = 'font-semibold text-slate-500 bg-slate-100 px-2 py-0.5 rounded border border-slate-300';
+        } else {
+          badge.innerText = 'PREPARING';
+          badge.className = 'font-semibold text-amber-600 bg-amber-50 px-2 py-0.5 rounded border border-amber-200';
+        }
+      });
+
+      document.getElementById('tokenModal').classList.remove('hidden');
+      cart = [];
+      renderCart();
+      document.getElementById('studentName').value = '';
+      document.getElementById('studentId').value = '';
+    }
+
+    function closePayModal() {
+      document.getElementById('paymentModal').classList.add('hidden');
+    }
+
+    function closeTokenModal() {
+      document.getElementById('tokenModal').classList.add('hidden');
+    }
+
+    setInterval(() => {
+      const clock = document.getElementById('passLiveClock');
+      if (clock) clock.innerText = new Date().toLocaleTimeString();
+    }, 1000);
+  </script>
+</body>
+</html>
